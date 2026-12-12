@@ -1349,6 +1349,215 @@ test("in_table is cheap: only reads the table's lines", function()
     assert(ms < 100, ("200 in_table calls took %.1f ms"):format(ms))
 end)
 
+-- render: box-drawing overlay -------------------------------------------------------------
+
+--- The first `n` screen rows as drawn, trailing blanks trimmed.
+local function screen(n)
+    vim.cmd("redraw")
+    local out = {}
+    for r = 1, n do
+        local s = {}
+        for c = 1, vim.o.columns do
+            s[#s + 1] = vim.fn.screenstring(r, c)
+        end
+        out[r] = (table.concat(s):gsub("%s+$", ""))
+    end
+    return out
+end
+
+local render = require("tablamd.render")
+
+--- A buffer rendered with conceal on (as markview sets it) and treesitter highlighting.
+local function rendered(t, cursor_pos, level, ccursor)
+    buf(t, cursor_pos or { #t, 0 })
+    vim.wo.conceallevel = level or 0
+    vim.wo.concealcursor = ccursor or "nc"
+    if (level or 0) > 0 then
+        vim.treesitter.start(0, "markdown")
+    end
+    render.render(0)
+    return screen(#t)
+end
+
+local BOXED = {
+    "+------+-----+",
+    "| Name | Age |",
+    "+======+=====+",
+    "| Ana  | 30  |",
+    "+------+-----+",
+    "| Luis | 4   |",
+    "+------+-----+",
+    "",
+}
+
+test("render draws box characters over borders and column bars", function()
+    eq(rendered(BOXED), {
+        "┌──────┬─────┐",
+        "│ Name │ Age │",
+        "╞══════╪═════╡",
+        "│ Ana  │ 30  │",
+        "├──────┼─────┤",
+        "│ Luis │ 4   │",
+        "└──────┴─────┘",
+        "",
+    })
+end)
+
+test("render leaves escaped pipes and alignment colons alone", function()
+    eq(
+        rendered({
+            "+:------+------:+",
+            "| a \\| b | c     |",
+            "+-------+-------+",
+            "",
+        }),
+        {
+            "┌:──────┬──────:┐",
+            "│ a \\| b │ c     │",
+            "└───────┴───────┘",
+            "",
+        }
+    )
+end)
+
+test("render skips pipe tables and lines outside tables", function()
+    eq(rendered({ "| a | b |", "| - | - |", "| 1 | 2 |", "" }), { "| a | b |", "| - | - |", "| 1 | 2 |", "" })
+end)
+
+test("render pads concealed markup so columns stay aligned", function()
+    eq(
+        rendered({
+            "+-----------+------+",
+            "| **Fecha** | `x`  |",
+            "+-----------+------+",
+            "| *dom*     | hoy  |",
+            "+-----------+------+",
+            "",
+        }, nil, 3),
+        {
+            "┌───────────┬──────┐",
+            "│ Fecha     │ x    │",
+            "├───────────┼──────┤",
+            "│ dom       │ hoy  │",
+            "└───────────┴──────┘",
+            "",
+        }
+    )
+end)
+
+test("render pads concealed markup with conceallevel=2 and accented text", function()
+    eq(
+        rendered({
+            "+------------+------+",
+            "| **Acción** | sí   |",
+            "+------------+------+",
+            "",
+        }, nil, 2),
+        {
+            "┌────────────┬──────┐",
+            "│ Acción     │ sí   │",
+            "└────────────┴──────┘",
+            "",
+        }
+    )
+end)
+
+test("render doesn't pad the cursor line when conceal is off there", function()
+    eq(
+        rendered({
+            "+-----------+",
+            "| **Fecha** |",
+            "+-----------+",
+            "",
+        }, { 2, 2 }, 3, ""),
+        {
+            "┌───────────┐",
+            "│ **Fecha** │",
+            "└───────────┘",
+            "",
+        }
+    )
+end)
+
+test("render is opt-in and follows edits once enabled", function()
+    buf(BOXED)
+    eq(screen(1), { "+------+-----+" }, "off by default")
+    with_opt("render", true, function()
+        buf(BOXED)
+        api.nvim_exec_autocmds("TextChanged", { buffer = 0 })
+        vim.wait(50, function()
+            return false
+        end)
+        eq(screen(1), { "┌──────┬─────┐" }, "on")
+        gt.call("toggle_render")
+        eq(screen(1), { "+------+-----+" }, "toggled off")
+    end)
+end)
+
+local function wait()
+    vim.wait(50, function()
+        return false
+    end)
+end
+
+test("render shows the raw table outside render_modes (e.g. while writing)", function()
+    eq(render.should_draw(0, "n"), true, "normal")
+    eq(render.should_draw(0, "i"), false, "insert")
+    with_opt("render", true, function()
+        buf(BOXED)
+        wait()
+        eq(screen(1), { "┌──────┬─────┐" }, "drawn in normal mode")
+        with_opt("render_modes", { "i" }, function()
+            api.nvim_exec_autocmds("ModeChanged", { buffer = 0 })
+            wait()
+            eq(screen(1), { "+------+-----+" }, "raw when the mode isn't listed")
+        end)
+        api.nvim_exec_autocmds("ModeChanged", { buffer = 0 })
+        wait()
+        eq(screen(1), { "┌──────┬─────┐" }, "drawn again")
+    end)
+end)
+
+test("render draws list markers at the start of a cell", function()
+    eq(
+        rendered({
+            "+---------+-------+",
+            "| - Ambar | * uno |",
+            "|   sigue | + dos |",
+            "+---------+-------+",
+            "| -5 | a - b | -x |",
+            "+---------+-------+",
+            "",
+        }),
+        {
+            "┌─────────┬───────┐",
+            "│ ● Ambar │ ◇ uno │",
+            "│   sigue │ ◈ dos │",
+            "├─────────┼───────┤",
+            "│ -5 │ a - b │ -x │",
+            "└─────────┴───────┘",
+            "",
+        }
+    )
+end)
+
+test("render places list markers right on rows with concealed markup", function()
+    eq(
+        rendered({
+            "+---------+---------+",
+            "| **Ana** | - Alma  |",
+            "+---------+---------+",
+            "",
+        }, nil, 3),
+        {
+            "┌─────────┬─────────┐",
+            "│ Ana     │ ● Alma  │",
+            "└─────────┴─────────┘",
+            "",
+        }
+    )
+end)
+
 print(("%d passed, %d failed"):format(passed, #failed))
 for _, f in ipairs(failed) do
     print("FAIL " .. f)

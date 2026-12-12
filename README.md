@@ -68,6 +68,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 | `\tj`               | `join_row`                         | Join a multi-line row into one line                                                                               |
 | `\tb`               | `break_row`                        | Break a multi-line row into one row per line                                                                      |
 | `\tw`               | `rewrap`                           | Rewrap every cell from scratch to fit `max_width` (80 when it's off), see [Wrapping](#wrapping-to-a-width)        |
+| `\tr`               | `toggle_render`                    | Box-drawing view on/off in this buffer, see [Box-drawing view](#box-drawing-view)                                 |
 | `ic` / `ac`         | `inner_cell` / `outer_cell`        | Text objects: cell content / everything between the pipes                                                         |
 
 `\` is `<localleader>`. The navigation keys work in normal and insert mode, and only inside a
@@ -165,6 +166,42 @@ the table as written, and no single long cell takes over the layout. No more pad
 - A header column stays bold: each wrapped line is bolded (`**Ana**`, `**María**`).
 - Pipe tables are left alone, since their rows are single lines (`\tc` converts).
 
+## Box-drawing view
+
+With `render = true` (or `vim.b.tablamd_render` for one buffer, `\tr` to toggle), grid tables are
+drawn with box-drawing characters. The text itself never changes: each `+`, `-`, `=` and `|` is
+covered by an extmark of the same width, so the cursor and every edit work exactly as on the raw
+table.
+
+```
+┌──────┬─────────┐
+│ Name │ Age     │
+╞══════╪═════════╡
+│ Ana  │ 30      │
+└──────┴─────────┘
+```
+
+List markers that open a cell's text on a line (`- `, `+ `, `* `) are drawn as markview draws
+them: `●`, `◈`, `◇`.
+
+The view shows only in `render_modes` (default `{ "n", "no", "c" }`), so the table is raw while you
+write. In a buffer markview previews, markview's own preview modes and `:Markview toggle` are
+followed instead.
+
+Markup that treesitter conceals (`**bold**`, `` `code` ``, link targets) would pull the rest of a
+row left when `conceallevel` is on, as markview sets it. Those rows get the lost width back as
+padding before the cell's closing `|`, so columns stay aligned. Where concealing is off (the cursor
+line, per `concealcursor`), the row is shown raw and needs no padding. Escaped `\|` and the
+alignment colons of a border are left as they are.
+
+Colors: `TablaMdBorder`, `TablaMdHeader` (the `+===+` line) and `TablaMdBullet`. They link to
+markview's `MarkviewTableBorder`, `MarkviewTableHeader` and `MarkviewListItemMinus` when markview
+is loaded, otherwise to `@punctuation.special`, `@markup.heading` and `@markup.list`.
+
+Markview reads `+===+===+` as Obsidian `==highlights==` around each `+`. Turn those off
+(`markdown_inline = { highlights = { enable = false } }`; pandoc doesn't support them anyway), or
+the header line comes out with gaps.
+
 ## Pipe tables
 
 Everything works on pipe tables too, except what needs a multi-line row or an optional header:
@@ -192,6 +229,8 @@ require("tablamd").setup({
     new_table_format = "pipe", -- "grid", "pipe", or "ask" (last choice offered first)
     prettier_ignore = false, -- true: wrap new/converted grid tables in prettier-ignore markers
     max_width = false, -- e.g. 80: wrap grid-table cells to fit (per buffer: vim.b.tablamd_max_width)
+    render = false, -- box-drawing view of grid tables (per buffer: vim.b.tablamd_render; \tr toggles)
+    render_modes = { "n", "no", "c" }, -- where it shows (markview's modes win where markview runs)
     pandoc = {
         "pandoc", "-f", "markdown",
         "-t", "markdown-pipe_tables-simple_tables-multiline_tables+grid_tables",

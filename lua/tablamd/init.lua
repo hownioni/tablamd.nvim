@@ -20,6 +20,13 @@ M.defaults = {
     -- wrap new/converted grid tables in <!-- prettier-ignore-start/end --> (for prettier on
     -- save; rumdl and pandoc don't need them). Converting to pipe removes them either way.
     prettier_ignore = false,
+    -- draw grid tables with box-drawing characters (extmarks; the text is unchanged), padding
+    -- rows where treesitter conceals markup so columns stay aligned (per buffer:
+    -- b:tablamd_render; \tr toggles)
+    render = false,
+    -- modes the box-drawing view shows in (raw while writing). Where markview previews the
+    -- buffer, its own preview modes and :Markview toggle are followed instead.
+    render_modes = { "n", "no", "c" },
     pandoc = {
         "pandoc",
         "-f",
@@ -64,6 +71,7 @@ M.defaults = {
         join_row = "<localleader>tj",
         break_row = "<localleader>tb",
         rewrap = "<localleader>tw", -- rewrap every cell to fit max_width (80 when off)
+        toggle_render = "<localleader>tr", -- box-drawing view on/off in this buffer
         inner_cell = "ic",
         outer_cell = "ac",
     },
@@ -103,6 +111,7 @@ M.actions = {
     join_row = { "edit", { "n" }, "join row lines" },
     break_row = { "edit", { "n" }, "break row into rows" },
     rewrap = { "edit", { "n" }, "rewrap cells to max width" },
+    toggle_render = { "render", { "n" }, "toggle box-drawing view" },
     inner_cell = { "textobj", { "x", "o" }, "inner cell" },
     outer_cell = { "textobj", { "x", "o" }, "around cell" },
 }
@@ -264,6 +273,7 @@ function M.attach(buf)
             end,
         })
     end
+    require("tablamd.render").attach(buf, group)
     if cfg.nowrap then
         api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "BufWinEnter" }, {
             buffer = buf,
