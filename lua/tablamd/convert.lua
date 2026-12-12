@@ -69,7 +69,7 @@ function M.insert_table(spec, format)
     end
     core.index_lines(t)
 
-    -- pipe tables are formatted by prettier itself; grid tables must be hidden from it
+    -- pipe tables are formatted by prettier itself; grid tables must be hidden from it (opt-in)
     local ignore = config().prettier_ignore and not pipe
     local top = wrap_ignore(out, indent, ignore, ignore)
     local lnum = api.nvim_win_get_cursor(0)[1]

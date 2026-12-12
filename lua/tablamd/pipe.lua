@@ -7,7 +7,7 @@
 -- They use the same model as grid tables (see core.lua) so every operation works on both:
 -- the table is { top border, header, separator, row, border, row, border, ... } where only the
 -- separator (`sep = true`) is drawn. Each row is a single line. Rendering matches prettier's
--- markdown formatter exactly, since conform runs prettier on save.
+-- and rumdl's (MD060 aligned) markdown formatting exactly, so formatting on save is a no-op.
 local M = {}
 
 local api = vim.api

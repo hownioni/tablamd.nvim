@@ -12,6 +12,17 @@ gt.setup({ which_key = false })
 local api = vim.api
 local passed, failed = 0, {}
 
+--- Run fn with config[key] = value, restoring it after.
+local function with_opt(key, value, fn)
+    local old = gt.config[key]
+    gt.config[key] = value
+    local ok, err = pcall(fn)
+    gt.config[key] = old
+    if not ok then
+        error(err, 0)
+    end
+end
+
 local function keys(k)
     api.nvim_feedkeys(vim.keycode(k), "xt", false)
 end
@@ -807,25 +818,53 @@ test("pipe: a typed | inside a row is escaped", function()
     eq(lines()[3], "| Ana \\| x   |   30 |")
 end)
 
-test("convert toggles grid -> pipe -> grid, handling prettier markers", function()
-    local G = {
+test("convert toggles grid -> pipe -> grid without markers by default", function()
+    local G = { "+---+---+", "| a | b |", "+:==+==:+", "| 1 | 2 |", "+---+---+" }
+    buf(G, { 4, 6 }) -- on "2"
+    keys("\\tc")
+    eq(lines(), { "| a   |   b |", "| :-- | --: |", "| 1   |   2 |" })
+    keys("\\tc")
+    eq(lines(), G)
+    eq(cell_text(), "2")
+end)
+
+test("convert to pipe removes existing prettier markers by default", function()
+    buf({
         "<!-- prettier-ignore-start -->",
         "",
         "+---+---+",
         "| a | b |",
-        "+:==+==:+",
+        "+===+===+",
         "| 1 | 2 |",
         "+---+---+",
         "",
         "<!-- prettier-ignore-end -->",
-    }
-    buf(G, { 6, 6 }) -- on "2"
+    }, { 6, 2 })
     keys("\\tc")
-    eq(lines(), { "| a   |   b |", "| :-- | --: |", "| 1   |   2 |" })
-    eq(cell_text(), "2")
-    keys("\\tc")
-    eq(lines(), G)
-    eq(cell_text(), "2")
+    eq(lines(), { "| a   | b   |", "| --- | --- |", "| 1   | 2   |" })
+end)
+
+test("convert toggles grid -> pipe -> grid, handling prettier markers (prettier_ignore)", function()
+    with_opt("prettier_ignore", true, function()
+        local G = {
+            "<!-- prettier-ignore-start -->",
+            "",
+            "+---+---+",
+            "| a | b |",
+            "+:==+==:+",
+            "| 1 | 2 |",
+            "+---+---+",
+            "",
+            "<!-- prettier-ignore-end -->",
+        }
+        buf(G, { 6, 6 }) -- on "2"
+        keys("\\tc")
+        eq(lines(), { "| a   |   b |", "| :-- | --: |", "| 1   |   2 |" })
+        eq(cell_text(), "2")
+        keys("\\tc")
+        eq(lines(), G)
+        eq(cell_text(), "2")
+    end)
 end)
 
 test("convert to pipe refuses multi-line rows and headerless tables", function()
@@ -929,32 +968,47 @@ test("insert_table with headers", function()
     require("tablamd.convert").insert_table("Uno, Dos")
     vim.cmd.stopinsert()
     eq(lines(), {
-        "<!-- prettier-ignore-start -->",
-        "",
         "+-----+-----+",
         "| Uno | Dos |",
         "+=====+=====+",
         "|     |     |",
         "+-----+-----+",
-        "",
-        "<!-- prettier-ignore-end -->",
     })
-    eq(cursor(), { 6, 2 })
+    eq(cursor(), { 4, 2 })
+end)
+
+test("insert_table with headers and prettier markers (prettier_ignore)", function()
+    with_opt("prettier_ignore", true, function()
+        buf({ "" }, { 1, 0 })
+        require("tablamd.convert").insert_table("Uno, Dos")
+        vim.cmd.stopinsert()
+        eq(lines(), {
+            "<!-- prettier-ignore-start -->",
+            "",
+            "+-----+-----+",
+            "| Uno | Dos |",
+            "+=====+=====+",
+            "|     |     |",
+            "+-----+-----+",
+            "",
+            "<!-- prettier-ignore-end -->",
+        })
+        eq(cursor(), { 6, 2 })
+    end)
 end)
 
 test("insert_table with a column count", function()
     buf({ "text" }, { 1, 0 })
     require("tablamd.convert").insert_table("2")
     vim.cmd.stopinsert()
-    eq(lines()[6], "|     |     |")
-    eq(#lines(), 9)
+    eq(lines(), { "text", "", "+-----+-----+", "|     |     |", "+-----+-----+" })
 end)
 
 test("insert_table escapes pipes in headers", function()
     buf({ "" }, { 1, 0 })
     require("tablamd.convert").insert_table("a | b, c")
     vim.cmd.stopinsert()
-    eq(lines()[4], "| a \\| b | c   |")
+    eq(lines()[2], "| a \\| b | c   |")
     eq(require("tablamd.edit").in_table(), true)
 end)
 

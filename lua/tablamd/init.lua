@@ -17,8 +17,9 @@ M.defaults = {
     -- wrap grid-table cells on realign so the table is at most this wide (borders included,
     -- indentation not); match pandoc's --columns. false: off (per buffer: b:tablamd_max_width)
     max_width = false,
-    -- wrap new/converted grid tables in <!-- prettier-ignore-start/end -->
-    prettier_ignore = true,
+    -- wrap new/converted grid tables in <!-- prettier-ignore-start/end --> (for prettier on
+    -- save; rumdl and pandoc don't need them). Converting to pipe removes them either way.
+    prettier_ignore = false,
     pandoc = {
         "pandoc",
         "-f",

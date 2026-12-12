@@ -117,8 +117,9 @@ Other behaviour:
 - Typing `|` inside a complete row inserts `\|`, since a literal pipe in a cell must be escaped.
   Typing a new row by hand is left alone.
 - `'wrap'` is turned off while the cursor is on a table line and restored after.
-- New and converted tables are wrapped in `<!-- prettier-ignore-start/end -->` so prettier
-  doesn't reformat them.
+- With `prettier_ignore = true`, new and converted grid tables are wrapped in
+  `<!-- prettier-ignore-start/end -->` so prettier on save doesn't reformat them. Off by default:
+  rumdl and pandoc leave grid tables alone.
 
 ## Header column
 
@@ -170,10 +171,11 @@ Everything works on pipe tables too, except what needs a multi-line row or an op
 `new_line`, `join_row`, `break_row` and `toggle_header` say so and point to `\tc`, which converts
 the table to a grid table. A pipe table's header row can't be deleted.
 
-Realigned pipe tables are formatted exactly like [prettier](https://prettier.io) formats them
-(alignment padding, minimum width 3, outer pipes), so prettier on save never fights with the
-plugin, and they don't get prettier-ignore markers. `\tc` adds the markers when converting to a
-grid table and removes them when converting back.
+Realigned pipe tables are formatted exactly like [prettier](https://prettier.io) and
+[rumdl](https://github.com/rvben/rumdl) (MD060 `aligned`) format them (alignment padding, minimum
+width 3, outer pipes), so a formatter on save never fights with the plugin, and they never get
+prettier-ignore markers. With `prettier_ignore = true`, `\tc` adds the markers when converting to
+a grid table; converting back to pipe always removes them.
 
 Converting grid → pipe needs a header row (`\th`) and single-line rows (`\tj`).
 
@@ -188,7 +190,7 @@ require("tablamd").setup({
     escape_pipes = true, -- per buffer: vim.b.tablamd_escape_pipes = false
     nowrap = true,
     new_table_format = "pipe", -- "grid", "pipe", or "ask" (last choice offered first)
-    prettier_ignore = true, -- wrap new/converted grid tables in prettier-ignore markers
+    prettier_ignore = false, -- true: wrap new/converted grid tables in prettier-ignore markers
     max_width = false, -- e.g. 80: wrap grid-table cells to fit (per buffer: vim.b.tablamd_max_width)
     pandoc = {
         "pandoc", "-f", "markdown",
